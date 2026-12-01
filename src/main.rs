@@ -956,6 +956,16 @@ fn execute_local_deployment(
     use codedeploy_agent::host_command::{CommandDispatcher, DeploymentArchives};
     use std::sync::Arc;
 
+    // `main()` hardens the process umask to 0o027, so the directories this deployment creates in
+    // the destination (and its missing parents) came out 0750 and a non-root service user could not
+    // enter them. The daemon worker resets the umask to 0o022 before touching customer files
+    // (`daemon/worker.rs`); do the same here.
+    #[cfg(unix)]
+    {
+        use nix::sys::stat::{Mode, umask};
+        umask(Mode::from_bits_truncate(0o022));
+    }
+
     let deployment_root = config.root_dir.clone();
     let instructions_dir = config.root_dir.join("deployment-instructions");
     let archives = Arc::new(
